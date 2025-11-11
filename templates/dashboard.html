@@ -1,0 +1,555 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard - Cancerly{% endblock %}
+
+{% block content %}
+<div class="row">
+    <div class="col-12">
+        <div class="card mt-4">
+            <div class="card-body">
+                <div class="text-center">
+                    <div class="animated-doctor mb-3">
+                        <i class="fas fa-user-md fa-3x text-primary" style="animation: pulse 3s infinite;"></i>
+                    </div>
+                    <h2 class="mb-4 text-primary">
+                        <i class="fas fa-user-md me-2"></i>Welcome, {{ user.name }}!
+                    </h2>
+                    <p class="text-muted">Upload medical images (X-ray, CT scan, or reports) for AI-powered cancer type prediction.</p>
+                    <div class="alert alert-success">
+                        <i class="fas fa-bolt me-2"></i>
+                        <strong>Instant Analysis:</strong> Get instant cancer type predictions within 10 seconds!
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row mt-4">
+    <div class="col-12">
+        <div class="card">
+            <div class="card-body">
+                <h4 class="mb-3">
+                    <i class="fas fa-upload text-primary me-2"></i>Upload Medical Image
+                </h4>
+
+                <div class="upload-area" id="uploadArea">
+                    <i class="fas fa-cloud-upload-alt fa-3x text-primary mb-3"></i>
+                    <h5>Drop your medical image here</h5>
+                    <p class="text-muted">or click to browse</p>
+                    <input type="file" id="imageInput" accept="image/*" style="display: none;">
+                    <button class="btn btn-primary" onclick="document.getElementById('imageInput').click()">
+                        <i class="fas fa-folder-open me-2"></i>Choose File
+                    </button>
+                </div>
+
+                <div class="mt-3">
+                    <button class="btn btn-success w-100" id="predictBtn" disabled>
+                        <i class="fas fa-brain me-2"></i>Analyze Image
+                    </button>
+                </div>
+
+                <div id="loadingSpinner" class="text-center mt-3" style="display: none;">
+                    <div class="spinner-border text-primary" role="status">
+                        <span class="visually-hidden">Loading...</span>
+                    </div>
+                    <p class="mt-2">Analyzing image...</p>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row mt-4" id="resultsSection">
+    <div class="col-12">
+        <div class="prediction-result results-content">
+            <h4 class="mb-3">
+                <i class="fas fa-microscope me-2"></i>Analysis Results
+            </h4>
+            <div class="row align-items-start" id="resultsContent">
+                <div class="col-md-4 mb-3">
+                    <div class="card" style="border-radius: 12px; overflow: hidden;">
+                        <div class="card-body" style="background: #ffffff;">
+                            <h6 class="text-muted mb-2"><i class="fas fa-image me-2"></i>Uploaded Image</h6>
+                            <img id="previewImage" src="" alt="Preview" class="img-fluid rounded" style="max-height: 260px; object-fit: contain; background: #f8f9fa;">
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-8">
+                    <div id="predictionResults">
+                        <div class="alert alert-info">
+                            <i class="fas fa-info-circle me-2"></i>
+                            <strong>Ready for Analysis!</strong> Upload a medical image and click "Analyze Image" to see your AI-powered cancer type prediction results here.
+                        </div>
+                        <button id="testDisplayBtn" class="btn btn-warning btn-sm mt-2" onclick="testResultsDisplay()">
+                            <i class="fas fa-flask me-2"></i>Test Results Display (Debug)
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row mt-4" id="chatSection">
+    <div class="col-12">
+        <div class="card">
+            <div class="card-body">
+                <h4 class="mb-3">
+                    <i class="fas fa-robot text-primary me-2"></i>AI Treatment Advisor
+                </h4>
+                
+                <div class="chat-container" id="chatContainer">
+                    <div class="message bot-message">
+                        <strong>🤗 Your Friendly AI Assistant:</strong> Hi there! 😊 I'm your friendly AI assistant, and I'm here to help you with any questions about cancer types, treatments, medications, or just to chat about how you're feeling. What's on your mind today? I'm a good listener and I care about helping you through this. 💙
+                    </div>
+                </div>
+                
+                <div class="input-group mt-3">
+                    <input type="text" class="form-control" id="chatInput" placeholder="Ask about treatments, medications, or lifestyle recommendations...">
+                    <button class="btn btn-primary" id="sendBtn">
+                        <i class="fas fa-paper-plane"></i>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let currentCancerType = '';
+let stream = null;
+
+// Ensure DOM is loaded before attaching event listeners
+document.addEventListener('DOMContentLoaded', function() {
+    console.log('DOM loaded, attaching event listeners');
+    
+    // Ensure predict button event listener is attached
+    const predictBtn = document.getElementById('predictBtn');
+    if (predictBtn) {
+        console.log('Predict button found, attaching click listener');
+    } else {
+        console.error('Predict button not found!');
+    }
+});
+
+// File upload handling
+document.getElementById('imageInput').addEventListener('change', function(e) {
+    const file = e.target.files[0];
+    if (file) {
+        console.log('File selected:', file.name);
+        document.getElementById('predictBtn').disabled = false;
+        updateUploadArea(file.name);
+
+        // Show preview immediately
+        const preview = document.getElementById('previewImage');
+        if (preview) {
+            const reader = new FileReader();
+            reader.onload = function(evt) {
+                preview.src = evt.target.result;
+                console.log('Image preview loaded successfully');
+            };
+            reader.readAsDataURL(file);
+            
+            // Show results section when image is selected
+            const resultsSection = document.getElementById('resultsSection');
+            resultsSection.style.display = 'block';
+            console.log('Results section made visible after image selection');
+        }
+    }
+});
+
+// Drag and drop handling
+const uploadArea = document.getElementById('uploadArea');
+
+uploadArea.addEventListener('dragover', function(e) {
+    e.preventDefault();
+    uploadArea.style.background = 'rgba(102, 126, 234, 0.2)';
+});
+
+uploadArea.addEventListener('dragleave', function(e) {
+    e.preventDefault();
+    uploadArea.style.background = 'rgba(102, 126, 234, 0.05)';
+});
+
+uploadArea.addEventListener('drop', function(e) {
+    e.preventDefault();
+    uploadArea.style.background = 'rgba(102, 126, 234, 0.05)';
+    
+    const files = e.dataTransfer.files;
+    if (files.length > 0) {
+        document.getElementById('imageInput').files = files;
+        document.getElementById('predictBtn').disabled = false;
+        updateUploadArea(files[0].name);
+        
+        // Show preview for drag and drop files
+        const preview = document.getElementById('previewImage');
+        if (preview) {
+            const reader = new FileReader();
+            reader.onload = function(evt) {
+                preview.src = evt.target.result;
+                console.log('Drag & drop image preview loaded successfully');
+            };
+            reader.readAsDataURL(files[0]);
+            
+            // Show results section when image is dropped
+            const resultsSection = document.getElementById('resultsSection');
+            resultsSection.style.display = 'block';
+            console.log('Results section made visible after drag & drop');
+        }
+    }
+});
+
+function updateUploadArea(fileName) {
+    const uploadArea = document.getElementById('uploadArea');
+    uploadArea.innerHTML = `
+        <i class="fas fa-check-circle fa-3x text-success mb-3"></i>
+        <h5>File Selected</h5>
+        <p class="text-muted">${fileName}</p>
+        <div class="mt-3">
+            <button class="btn btn-secondary me-2" onclick="resetUpload()"><i class="fas fa-times me-2"></i>Choose Different File</button>
+            <button class="btn btn-info" onclick="document.getElementById('imageInput').click()"><i class="fas fa-plus me-2"></i>Add Another File</button>
+        </div>
+    `;
+}
+
+function resetUpload() {
+    console.log('Resetting upload...');
+
+    // Clear the file input
+    document.getElementById('imageInput').value = '';
+
+    // Disable the predict button
+    document.getElementById('predictBtn').disabled = true;
+
+    // Reset upload area HTML
+    const uploadArea = document.getElementById('uploadArea');
+    uploadArea.innerHTML = `
+        <i class="fas fa-cloud-upload-alt fa-3x text-primary mb-3"></i>
+        <h5>Drop your medical image here</h5>
+        <p class="text-muted">or click to browse</p>
+        <button class="btn btn-primary" onclick="document.getElementById('imageInput').click()">
+            <i class="fas fa-folder-open me-2"></i>Choose File
+        </button>
+    `;
+
+    // Clear image preview
+    const preview = document.getElementById('previewImage');
+    if (preview) {
+        preview.src = '';
+    }
+
+    // Reset results section to initial state (keep visible)
+    const resultsSection = document.getElementById('resultsSection');
+    resultsSection.style.display = 'block';
+
+    // Reset prediction results to initial message
+    const predictionResults = document.getElementById('predictionResults');
+    predictionResults.innerHTML = `
+        <div class="alert alert-info">
+            <i class="fas fa-info-circle me-2"></i>
+            <strong>Ready for Analysis!</strong> Upload a medical image and click "Analyze Image" to see your AI-powered cancer type prediction results here.
+        </div>
+        <button id="testDisplayBtn" class="btn btn-warning btn-sm mt-2" onclick="testResultsDisplay()">
+            <i class="fas fa-flask me-2"></i>Test Results Display (Debug)
+        </button>
+    `;
+
+    console.log('Upload reset completed');
+}
+
+// Prediction handling
+document.getElementById('predictBtn').addEventListener('click', function() {
+    console.log('Analyze button clicked');
+    const fileInput = document.getElementById('imageInput');
+    if (!fileInput.files[0]) {
+        alert('Please select an image first.');
+        return;
+    }
+    
+    console.log('Starting analysis for file:', fileInput.files[0].name);
+    const formData = new FormData();
+    formData.append('image', fileInput.files[0]);
+    
+    // Show loading with processing time info
+    document.getElementById('loadingSpinner').style.display = 'block';
+    document.getElementById('predictBtn').disabled = true;
+    
+    // Update loading message for instant analysis
+    const loadingMessage = document.querySelector('#loadingSpinner p');
+    if (loadingMessage) {
+        loadingMessage.innerHTML = 'Analyzing image instantly...<br><small>Results in 10 seconds or less!</small>';
+    }
+    
+    fetch('/predict', {
+        method: 'POST',
+        body: formData
+    })
+    .then(response => {
+        console.log('Response received:', response.status);
+        if (!response.ok) {
+            throw new Error('Network response was not ok: ' + response.status);
+        }
+        return response.json();
+    })
+    .then(data => {
+        console.log('Analysis result:', data);
+        document.getElementById('loadingSpinner').style.display = 'none';
+        
+        if (data.error) {
+            console.error('Analysis error:', data.error);
+            alert('Error: ' + data.error);
+            document.getElementById('predictBtn').disabled = false;
+            return;
+        }
+        
+        console.log('Setting currentCancerType to:', data.cancer_type);
+        currentCancerType = data.cancer_type;
+        
+        console.log('Calling displayResults with data:', data);
+        displayResults(data);
+        
+        // Ensure results section is visible
+        const resultsSection = document.getElementById('resultsSection');
+        resultsSection.style.display = 'block';
+        console.log('Results section display style after setting:', resultsSection.style.display);
+        
+        // Check if results were actually populated
+        const predictionResults = document.getElementById('predictionResults');
+        console.log('Prediction results HTML:', predictionResults.innerHTML.substring(0, 200));
+        
+        // Auto-scroll to results
+        setTimeout(() => {
+            resultsSection.scrollIntoView({ behavior: 'smooth' });
+        }, 100);
+        
+        // Show success message
+        console.log('Analysis completed successfully - showing results');
+        document.getElementById('predictBtn').disabled = false;
+    })
+    .catch(error => {
+        console.error('Analysis error:', error);
+        document.getElementById('loadingSpinner').style.display = 'none';
+        document.getElementById('predictBtn').disabled = false;
+        alert('Error analyzing image: ' + error.message + '\nPlease try again.');
+    });
+});
+
+function displayResults(data) {
+    console.log('Displaying results:', data);
+    const resultsDiv = document.getElementById('predictionResults');
+    const confidence = (data.confidence * 100).toFixed(1);
+    
+    resultsDiv.innerHTML = `
+        <div class="row">
+            <div class="col-md-6">
+                <div class="card mb-3 prediction-card">
+                    <div class="card-body">
+                        <h5><i class="fas fa-diagnoses me-2"></i>Predicted Cancer Type</h5>
+                        <p class="h3 mb-2">${data.cancer_type}</p>
+                        <p class="mb-0"><strong>Confidence: ${confidence}%</strong></p>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-6">
+                <div class="card mb-3 treatment-card">
+                    <div class="card-body">
+                        <h5 style="color: #2c3e50 !important;"><i class="fas fa-pills me-2"></i>Treatment Options</h5>
+                        <ul class="list-unstyled">
+                            ${data.treatments.treatments ? data.treatments.treatments.slice(0, 5).map(t => `<li style="color: #333 !important;"><i class="fas fa-check me-2 text-success"></i>${t}</li>`).join('') : '<li class="text-muted">No specific treatments available</li>'}
+                        </ul>
+                    </div>
+                </div>
+                <div class="card treatment-card">
+                    <div class="card-body">
+                        <h6 style="color: #2c3e50 !important;"><i class="fas fa-leaf me-2"></i>Natural Remedies</h6>
+                        <ul class="list-unstyled">
+                            ${data.treatments.remedies ? data.treatments.remedies.slice(0, 5).map(r => `<li style="color: #333 !important;"><i class="fas fa-leaf me-2 text-success"></i>${r}</li>`).join('') : '<li class="text-muted">No specific remedies available</li>'}
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="row mt-3">
+            <div class="col-md-4">
+                <div class="card treatment-card">
+                    <div class="card-body">
+                        <h6 style="color: #2c3e50 !important;"><i class="fas fa-pills me-2"></i>Medications</h6>
+                        <div class="row">
+                            ${data.treatments.medications ? Object.keys(data.treatments.medications).map(category => `
+                                <div class="col-12 mb-2">
+                                    <strong style="color: #666; text-transform: capitalize;">${category.replace('_', ' ')}:</strong>
+                                    <ul class="list-unstyled ms-3">
+                                        ${data.treatments.medications[category].slice(0, 3).map(med => `<li style="color: #333 !important; font-size: 0.9em;">• ${med}</li>`).join('')}
+                                    </ul>
+                                </div>
+                            `).join('') : '<p class="text-muted">No specific medications available</p>'}
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-4">
+                <div class="card treatment-card">
+                    <div class="card-body">
+                        <h6 style="color: #2c3e50 !important;"><i class="fas fa-heartbeat me-2"></i>Lifestyle Changes</h6>
+                        <ul class="list-unstyled">
+                            ${data.treatments.lifestyle ? data.treatments.lifestyle.slice(0, 6).map(lifestyle => `<li style="color: #333 !important; font-size: 0.9em;"><i class="fas fa-arrow-right me-2 text-primary"></i>${lifestyle}</li>`).join('') : '<li class="text-muted">No specific lifestyle recommendations available</li>'}
+                        </ul>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-4">
+                <div class="card treatment-card">
+                    <div class="card-body">
+                        <h6 style="color: #2c3e50 !important;"><i class="fas fa-info-circle me-2"></i>Confidence Breakdown</h6>
+                        <div class="mb-2" style="max-height: 300px; overflow-y: auto;">
+                            ${data.probabilities && Array.isArray(data.probabilities) ? data.probabilities.map((prob, index) => {
+                                const cancerNames = ['Carcinoid', 'Breast Cancer', 'Gliomas', 'Adenocarcinoma', 'Colorectal Cancer', 'Sarcoma Cancer', 'Leukemia Cancer', 'Lymphoma Cancer', 'Brain and Spinal Cord Cancer'];
+                                const percentage = (prob * 100).toFixed(1);
+                                const maxProbIndex = data.probabilities.indexOf(Math.max(...data.probabilities));
+                                const isHighest = index === maxProbIndex;
+                                return `
+                                    <div class="d-flex justify-content-between align-items-center mb-1">
+                                        <small style="color: #666; font-size: 0.85em;">${cancerNames[index]}:</small>
+                                        <span style="color: ${isHighest ? '#667eea' : '#333'}; font-weight: ${isHighest ? 'bold' : 'normal'}; font-size: 0.85em;">${percentage}%</span>
+                                    </div>
+                                    <div class="progress mb-2" style="height: 4px;">
+                                        <div class="progress-bar" style="width: ${percentage}%; background-color: ${isHighest ? '#667eea' : '#dee2e6'};"></div>
+                                    </div>
+                                `;
+                            }).join('') : '<p class="text-muted">No confidence data available</p>'}
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="row mt-3">
+            <div class="col-12">
+                <div class="alert alert-success">
+                    <i class="fas fa-check-circle me-2"></i>
+                    <strong>Analysis Complete!</strong> You can now chat with the AI assistant about your specific results using the chatbot below.
+                </div>
+            </div>
+        </div>
+    `;
+    
+    // Ensure the results section is visible
+    document.getElementById('resultsSection').style.display = 'block';
+    console.log('Results section should now be visible');
+}
+
+function testResultsDisplay() {
+    console.log('Testing results display...');
+    // Randomly select a cancer type for testing
+    const cancerTypes = ['Carcinoid', 'Breast Cancer', 'Gliomas', 'Adenocarcinoma', 'Colorectal Cancer', 'Sarcoma Cancer', 'Leukemia Cancer', 'Lymphoma Cancer', 'Brain and Spinal Cord Cancer'];
+    const randomCancer = cancerTypes[Math.floor(Math.random() * cancerTypes.length)];
+    
+    const testData = {
+        cancer_type: randomCancer,
+        confidence: Math.random() * 0.3 + 0.7, // Random confidence between 70-100%
+        probabilities: [
+            Math.random() * 0.1 + 0.02, // Carcinoid
+            Math.random() * 0.1 + 0.02, // Breast Cancer
+            Math.random() * 0.1 + 0.02, // Gliomas
+            Math.random() * 0.1 + 0.02, // Adenocarcinoma
+            Math.random() * 0.1 + 0.02, // Colorectal Cancer
+            Math.random() * 0.1 + 0.02, // Sarcoma Cancer
+            Math.random() * 0.1 + 0.02, // Leukemia Cancer
+            Math.random() * 0.1 + 0.02, // Lymphoma Cancer
+            Math.random() * 0.1 + 0.02  // Brain and Spinal Cord Cancer
+        ],
+        treatments: {
+            treatments: ['Surgery', 'Chemotherapy', 'Radiation Therapy', 'Targeted Therapy', 'Immunotherapy'],
+            medications: {
+                'chemotherapy': ['Doxorubicin', 'Cyclophosphamide', 'Vincristine'],
+                'targeted': ['Imatinib', 'Rituximab', 'Bevacizumab'],
+                'immunotherapy': ['Pembrolizumab', 'Nivolumab']
+            },
+            remedies: ['Green tea extract', 'Turmeric supplements', 'Omega-3 fatty acids', 'Meditation'],
+            lifestyle: ['Regular exercise', 'Balanced nutrition', 'Stress management', 'Adequate sleep']
+        }
+    };
+    
+    // Set highest probability for the selected cancer type
+    const cancerIndex = ['Carcinoid', 'Breast Cancer', 'Gliomas', 'Adenocarcinoma', 'Colorectal Cancer', 'Sarcoma Cancer', 'Leukemia Cancer', 'Lymphoma Cancer', 'Brain and Spinal Cord Cancer'].indexOf(randomCancer);
+    if (cancerIndex >= 0) {
+        testData.probabilities[cancerIndex] = testData.confidence;
+    }
+    
+    displayResults(testData);
+    
+    // Show results section
+    const resultsSection = document.getElementById('resultsSection');
+    resultsSection.style.display = 'block';
+    
+    // Scroll to results
+    setTimeout(() => {
+        resultsSection.scrollIntoView({ behavior: 'smooth' });
+    }, 100);
+    
+    console.log('Test results should now be visible');
+}
+
+
+
+// Chat functionality
+document.getElementById('sendBtn').addEventListener('click', sendMessage);
+document.getElementById('chatInput').addEventListener('keypress', function(e) {
+    if (e.key === 'Enter') {
+        sendMessage();
+    }
+});
+
+function sendMessage() {
+    const input = document.getElementById('chatInput');
+    const message = input.value.trim();
+    if (!message) return;
+    
+    console.log('Sending message:', message);
+    console.log('Current cancer type:', currentCancerType);
+    
+    // Add user message to chat
+    addMessage(message, 'user');
+    input.value = '';
+    
+    // Send to server
+    fetch('/chat', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+            message: message,
+            cancer_type: currentCancerType
+        })
+    })
+    .then(response => {
+        console.log('Chat response status:', response.status);
+        return response.json();
+    })
+    .then(data => {
+        console.log('Chat response data:', data);
+        if (data.response) {
+            addMessage(data.response, 'bot');
+        } else if (data.error) {
+            addMessage('Sorry, I encountered an error: ' + data.error, 'bot');
+        }
+    })
+    .catch(error => {
+        console.error('Chat error:', error);
+        addMessage('Sorry, I encountered an error. Please try again.', 'bot');
+    });
+}
+
+function addMessage(message, sender) {
+    const chatContainer = document.getElementById('chatContainer');
+    const messageDiv = document.createElement('div');
+    messageDiv.className = `message ${sender}-message`;
+    messageDiv.innerHTML = `<strong>${sender === 'user' ? 'You' : 'AI Assistant'}:</strong> ${message}`;
+    chatContainer.appendChild(messageDiv);
+    chatContainer.scrollTop = chatContainer.scrollHeight;
+}
+</script>
+{% endblock %}

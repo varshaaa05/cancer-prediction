@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+
+{% block title %}Prediction History - AI Cancer Prediction{% endblock %}
+
+{% block content %}
+<div class="row">
+    <div class="col-12">
+        <div class="card mt-4">
+            <div class="card-body">
+                <h2 class="mb-4">
+                    <i class="fas fa-history text-primary me-2"></i>Prediction History
+                </h2>
+                
+                {% if predictions %}
+                    <div class="table-responsive">
+                        <table class="table table-striped">
+                            <thead>
+                                <tr>
+                                    <th>Date</th>
+                                    <th>Predicted Cancer Type</th>
+                                    <th>Confidence</th>
+                                    <th>Image</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for prediction in predictions %}
+                                <tr>
+                                    <td>{{ prediction.created_at.strftime('%Y-%m-%d %H:%M') }}</td>
+                                    <td>
+                                        <span class="badge bg-primary">{{ prediction.prediction_result }}</span>
+                                    </td>
+                                    <td>{{ (prediction.confidence * 100)|round(1) }}%</td>
+                                    <td>
+                                        {% if prediction.image_path %}
+                                            <img src="{{ prediction.image_path }}" alt="Medical Image" 
+                                                 class="img-thumbnail" style="width: 60px; height: 60px; object-fit: cover;">
+                                        {% else %}
+                                            <span class="text-muted">No image</span>
+                                        {% endif %}
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                {% else %}
+                    <div class="text-center py-5">
+                        <i class="fas fa-history fa-3x text-muted mb-3"></i>
+                        <h5 class="text-muted">No predictions yet</h5>
+                        <p class="text-muted">Upload your first medical image to see prediction history here.</p>
+                        <a href="{{ url_for('dashboard') }}" class="btn btn-primary">
+                            <i class="fas fa-upload me-2"></i>Upload Image
+                        </a>
+                    </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
